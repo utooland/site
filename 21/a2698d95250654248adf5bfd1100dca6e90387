@@ -1,0 +1,63 @@
+content/zh/utoopack/features.mdx
+  s_d059449e2d662f::t_ad754f20d4018c 13,101
+  s_d059449e2d662f::t_adbec3c3878749 5,8-9,42-44,88,110
+  s_d059449e2d662f::t_7c6960efe60fb5 7,94
+  s_d059449e2d662f::t_ab952fc3b87453 10-12,68
+  s_d059449e2d662f::t_07e9b1941b4303 103
+  s_d059449e2d662f::t_1b28a483b7e958 6
+content/en/utoopack/index.mdx
+  s_d059449e2d662f::t_6aaa90d1b73981 22-23
+content/en/utoopack/features.mdx
+  s_d059449e2d662f::t_adbec3c3878749 5,8-9,42-44,88,110
+  s_d059449e2d662f::t_ab952fc3b87453 10-12,68
+  s_d059449e2d662f::t_ad754f20d4018c 13,101
+  s_d059449e2d662f::t_7c6960efe60fb5 7,94
+  s_d059449e2d662f::t_07e9b1941b4303 103
+  s_d059449e2d662f::t_b9ce587bc5483d 6
+content/en/utoopack/cli.mdx
+  s_d059449e2d662f::t_b446356319b45a 69
+  s_d059449e2d662f::t_6aaa90d1b73981 81-82
+  s_d059449e2d662f::t_6c8615a86e33ed 59,67,70,72-80,84-92,104-110
+  s_d059449e2d662f::t_4b06930a6090de 46,57,71,83
+  s_d059449e2d662f::t_8b66f42d5228f0 68
+content/zh/utoopack/config.mdx
+  s_d059449e2d662f::t_31c8f64edcffdd 655-659,922-923,997-998,1012-1014
+  s_d059449e2d662f::t_af023602c8c1c9 76-77,238-259,419-444,487-511,900,918
+  s_d059449e2d662f::t_2612ff72c89f94 189-190,445
+  s_d059449e2d662f::t_7b593df3b79faf 653
+  s_d059449e2d662f::t_6aaa90d1b73981 236-237,799,1016
+  s_d059449e2d662f::t_1e89e86774a8ea 999-1011
+  s_d059449e2d662f::t_aedc584d265e5d 446,512,654,1015
+content/zh/utoopack/cli.mdx
+  s_d059449e2d662f::t_7c7490ef93ce70 69
+  s_d059449e2d662f::t_6aaa90d1b73981 81-82
+  s_d059449e2d662f::t_6c8615a86e33ed 59,67,70,72-80,84-92,104-110
+  s_d059449e2d662f::t_4b06930a6090de 46,57,71,83
+  s_d059449e2d662f::t_11488a80e83390 68
+content/en/utoopack/config.mdx
+  s_d059449e2d662f::t_2612ff72c89f94 189-190,445
+  s_d059449e2d662f::t_af023602c8c1c9 76-77,238-259,419-444,487-511,900,918
+  s_d059449e2d662f::t_7b593df3b79faf 653
+  s_d059449e2d662f::t_31c8f64edcffdd 655-659,922-923,997-998,1012-1014
+  s_d059449e2d662f::t_1e89e86774a8ea 999-1011
+  s_d059449e2d662f::t_6aaa90d1b73981 236-237,799,1016
+  s_d059449e2d662f::t_6e5c20429885fc 446,512,654,1015
+content/zh/utoopack/index.mdx
+  s_d059449e2d662f::t_6aaa90d1b73981 22-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21a2698d95250654248adf5bfd1100dca6e90387",
+  "prompts": {},
+  "sessions": {
+    "s_d059449e2d662f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a88-dc68-74e1-98c8-eb4160405851",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
