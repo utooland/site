@@ -636,6 +636,7 @@ React transform 相关配置。
 | `noMangling` | `boolean` | 压缩时保留变量、函数等局部名称，并保留生产构建的导出名 |
 | `compress` | `boolean \| object` | 控制压缩优化；对象支持 `passes`、`sequences`、`keepClassnames`、`keepFnames` |
 | `minify` | `boolean` | 压缩输出代码 |
+| `minifyBeforeChunking` | `boolean` | 在浏览器生产构建中先压缩 JS 模块再分包。包含 #3478 的版本在开启压缩时默认启用。 |
 | `extractComments` | `boolean` | 库构建压缩时将 legal comments 提取到 `[file].LICENSE.txt` |
 | `treeShaking` | `boolean` | 移除未使用代码 |
 | `inferModuleSideEffects` | `boolean` | 当包元数据未声明 `sideEffects` 时，从源码推断无副作用模块；默认开启 |
@@ -652,11 +653,20 @@ React transform 相关配置。
 | `nestedAsyncChunking` | `boolean` | 启用嵌套异步 chunk |
 | `wasmAsAsset` | `boolean` | 将导入的 WebAssembly 文件作为静态资源输出，并向 JS 导出其 URL。默认值 `false` 使用引擎的常规 WASM 模块处理方式。 |
 
-#### 浏览器 JavaScript 分包上限（评审中）
+#### 浏览器生产构建的 JavaScript 分包
 
-1.6.9 之后的 [PR #3478](https://github.com/utooland/utoo/pull/3478) 新增了 `optimization.splitChunks.js.maxChunkSize`。使用包含该改动的版本时，可将它设为 `400000`，让生产浏览器构建拆分过大的 JS chunk。默认值 `0` 表示关闭。
+在包含 1.6.9 之后分包改动的版本中，浏览器生产构建默认先压缩每个 JS 模块，再按压缩后的估算大小分包，目标是每个 chunk **400,000 字节**。`optimization.splitChunks.js` 的默认值取决于分包时如何计算模块大小。[分包实现](https://github.com/utooland/utoo/pull/3478)
 
-这个上限按模块字节数估算。正值至少会提升到 `minChunkSize` 的三倍，`maxMergeChunkSize` 也会限制在生效的上限以内。拆分可能增加请求数，单个不可拆分的模块也可能大于目标值。
+| 计量方式 | `minChunkSize` | `maxMergeChunkSize` | `maxChunkSize` |
+| --- | ---: | ---: | ---: |
+| 按压缩后的模块计量（默认） | 20,000 | 80,000 | 400,000 |
+| 按压缩前的模块计量（`minifyBeforeChunking: false` 或 `minify: false`） | 50,000 | 200,000 | 1,000,000 |
+
+显式配置的字节数按所选方式计量。Turbopack 会将正数上限提高到至少 `minChunkSize` 的三倍，并将合并阈值限制在生效的上限内。单个不可拆分的模块可能超过目标大小。
+
+设置 `maxChunkSize: 0` 可关闭分包大小上限。如果想沿用 1.6.9 的默认策略，还需设置 `optimization.minifyBeforeChunking: false`，这样 Pack 会先分包，再压缩整个 chunk。
+
+逐模块压缩可能生成分段 source map。自行解析 source map 的工具需要支持从 `sections` 读取映射。
 
 #### optimization.sharedRuntime
 
@@ -919,7 +929,7 @@ Utoopack 的内置列表参考 Next.js 维护，但以 [`DEFAULT_OPTIMIZE_PACKAG
 
 开发模式使用可读写持久缓存时，若设置 `turbopackMemoryEviction: false`，即使 `turbopackGc: true`，后端也会发出警告并强制关闭垃圾回收。开启垃圾回收时，建议同时开启持久缓存，并将 `turbopackMemoryEviction` 设为 `"auto"` 或 `"full"`。
 
-从 1.6.9 起，若启动时发现持久缓存引用的文件缺失，Pack 会丢弃该版本的缓存并重新执行一次冷构建。后续构建可以复用重建的缓存。解释这次恢复原因的 CLI 提示正在 [PR #3477](https://github.com/utooland/utoo/pull/3477) 中评审。
+从 1.6.9 起，若启动时发现持久缓存引用的文件缺失，Pack 会丢弃该版本的缓存并执行一次冷构建。1.6.9 之后合入了 CLI 提示，`up build` 和 `up dev` 会在替换缓存时向标准错误输出（stderr）打印一次原因。下次启动可复用重建的缓存。[CLI 提示](https://github.com/utooland/utoo/pull/3477)
 
 ### 配置文件运行时字段
 
