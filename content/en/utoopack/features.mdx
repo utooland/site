@@ -2,7 +2,15 @@
 
 import { Callout } from 'nextra/components'
 
-`@utoo/pack` aims for high compatibility with the Webpack ecosystem while providing superior performance.
+## Upgrade notes for 1.5.32–1.6.9
+
+- **1.6.9** updates Turbopack to `v16.5.0-canary.72`. If a referenced `.sst` data file is missing when the persistent cache opens, Pack rebuilds that cache and continues. The first build after recovery is cold. [Engine update](https://github.com/utooland/utoo/pull/3475) · [Cache recovery](https://github.com/vercel/next.js/pull/101954)
+- **1.6.8** accepts `less-loader@^11.1.0 || ^12.0.0` and `postcss@^8.4.31` as peer dependencies. Frameworks that pin Less loader 11 or supply a compatible PostCSS 8 can use those versions with strict peer checks. [Style dependency ranges](https://github.com/utooland/utoo/pull/3472)
+- **1.6.7** enables garbage collection for unreachable tasks by default when persistent caching is active. Background collection in dev requires memory eviction. Use `turbopackGc: false` to opt out. [Cache behavior](https://github.com/utooland/utoo/pull/3471)
+- **Libraries and server entries** gained fixes for shared server CSS and source-map filename collisions in **1.6.1**, missing minified library output with inline CSS and source maps disabled in **1.6.2**, and static asset URL imports in browser UMD bundles in **1.6.6**. [Server CSS](https://github.com/utooland/utoo/pull/3456) · [Inline CSS](https://github.com/utooland/utoo/pull/3457) · [UMD asset URLs](https://github.com/utooland/utoo/pull/3465)
+- **Framework integrations** can send repeated `SIGTERM` during dev shutdown without interrupting the cache flush from **1.6.3**. From **1.6.5**, concurrent builds sharing a Pack installation have separate loader bootstraps for worker threads and child processes. [Dev shutdown](https://github.com/utooland/utoo/pull/3458) · [Loader isolation](https://github.com/utooland/utoo/pull/3462)
+- **Web Workers** can spawn themselves or each other in production with content-hashed filenames from **1.5.37**. [Cyclic worker builds](https://github.com/utooland/utoo/pull/3438)
+- **1.5.32** enables SPA history fallback in `up dev`. Refreshing a client-side route serves `index.html`. Use `--no-history-api-fallback` to disable it. Frameworks calling `serve()` opt in with `historyApiFallback: true`. [Development server options](/en/docs/utoopack/cli#up-dev)
 
 ## Feature Status Legend
 
@@ -31,6 +39,9 @@ import { Callout } from 'nextra/components'
 | `alias` | ✅ | Module path aliases |
 | `extensions` | ✅ | Auto-resolve file extensions |
 | `externals` | ✅ | Exclude dependencies from bundle |
+| `module.references` | ✅ | Since 1.6.0, replace an exact browser module before loaders or dependency traversal. [Module references](/en/docs/utoopack/config#modulereferences) |
+| `additionalRoots` | ✅ | Since 1.6.7, resolve symlinked dependencies outside the project root and watch edits in dev. [Additional roots](/en/docs/utoopack/config#additionalroots) |
+| MDX | ✅ | Enable `mdx: true` or choose a JSX runtime and CommonMark/GFM parsing. [MDX options](/en/docs/utoopack/config#mdx) |
 
 ## Optimization
 
@@ -54,6 +65,7 @@ import { Callout } from 'nextra/components'
 | Less | ✅ | Less preprocessor support |
 | Sass | ✅ | Sass/SCSS support |
 | PostCSS | ✅ | PostCSS processing |
+| Tailwind CSS 4 | ✅ | Apply the official `@tailwindcss/turbopack` loader to CSS files with `module.rules`. [Tailwind setup](/en/docs/utoopack/config#tailwind-css-4) |
 | CSS Modules | ✅ | Scoped CSS classes |
 | Inline CSS | ✅ | Inject CSS via style tags |
 | LightningCSS | ✅ | Fast CSS parsing, transform & minify |
@@ -73,30 +85,29 @@ import { Callout } from 'nextra/components'
 | Feature | Status | Description |
 |---------|--------|-------------|
 | Source Maps | ✅ | Full devtool support |
-| HMR | ✅ | Hot Module Replacement |
+| HMR | ✅ | Hot updates for async chunks with `[contenthash]` filenames since 1.5.39. [HMR fix](https://github.com/utooland/utoo/pull/3443) |
 | Dev Server | ✅ | Built-in development server |
 | Lazy Compilation | ✅ | [Compile client dynamic imports on demand in development (`lazyDynamicImports`)](/en/docs/utoopack/config#devserverlazydynamicimports) |
 
 ### Lazy compilation (lazyCompilation)
 
-Lazy compilation, also called on-demand compilation, is enabled through `devServer.lazyDynamicImports` in native utoopack configuration and defaults to `false`. In development, it defers compiling client `import()` targets until the browser first requests them, reducing the modules compiled at startup. Entries still compile normally, and the first request for a dynamic module waits for compilation.
-
-`lazyCompilation` names the feature here; the native configuration field is `lazyDynamicImports`. See [`devServer.lazyDynamicImports`](/en/docs/utoopack/config#devserverlazydynamicimports) for configuration and the accompanying HMR options.
+Lazy compilation is off by default. When enabled, entries compile at startup and the first browser request for a dynamic import waits for its target to compile. [Configuration and HMR options](/en/docs/utoopack/config#devserverlazydynamicimports)
 
 ## Tools & Analysis
 
 | Feature | Status | Description |
 |---------|--------|-------------|
 | Stats | ✅ | Build statistics output |
-| Bundle Analysis | ✅ | Visualize bundle composition |
+| Bundle Analysis | ✅ | Since 1.6.0, inspect client and server import chains with `up analyze`, or export a saved report as JSON Lines. [Analyzer commands](/en/docs/utoopack/cli#up-analyze) |
 | Tracing Log (file) | ✅ | Build performance tracing |
-| Tracing Log (viewer) | 🟠 | Visual trace viewer |
+| Tracing Log (viewer) | ✅ | Run `up dev` with `TURBOPACK_TRACING=1` and `TURBOPACK_TRACE_SERVER=1`, then open the viewer to inspect the live local trace. [Trace viewer](https://trace.nextjs.org/) |
 
 ## Advanced Features
 
 | Feature | Status | Description |
 |---------|--------|-------------|
 | Mode | ✅ | development/production modes |
+| Persistent Caching | ✅ | Enabled by default in dev and production. Set `cacheDirectory` to relocate the cache or `persistentCaching: false` to disable it. |
 | Define | ✅ | Build-time variable replacement |
 | Providers | ✅ | Auto-provide modules |
 | Node Polyfill | ✅ | Polyfill Node.js built-ins for browser |
@@ -108,12 +119,10 @@ Lazy compilation, also called on-demand compilation, is enabled through `devServ
 
 | Feature | Status | Description |
 |---------|--------|-------------|
-| MDX | ❓ | MDX support |
 | SSR | ❓ | Server-side rendering |
 | RSC | ❓ | React Server Components |
 | Server Actions | ❓ | Next.js-style server actions |
 | Edge Runtime | ❓ | Edge runtime support |
-| Persistent Caching | 🟠 | Cache builds across runs |
 | Module Federation | ❓ | Micro-frontend support |
 
 <Callout type="info">
