@@ -1,0 +1,23 @@
+content/zh/utoopack/config.mdx
+  s_d059449e2d662f::t_217456f70d4441 639,656,660-668
+  s_d059449e2d662f::t_4e9ce9be28fce0 658,669,932
+content/en/utoopack/config.mdx
+  s_d059449e2d662f::t_4e9ce9be28fce0 658,669,932
+  s_d059449e2d662f::t_217456f70d4441 639,656,660-668
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3ca706a626f2638521282f7cba4f3ff9de8547e2",
+  "prompts": {},
+  "sessions": {
+    "s_d059449e2d662f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22a88-dc68-74e1-98c8-eb4160405851",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "zoomdong <1344492820@qq.com>"
+    }
+  }
+}
