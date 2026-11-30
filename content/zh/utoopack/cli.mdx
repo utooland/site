@@ -43,7 +43,7 @@ utx up dev --webpack
 
 ## 命令
 
-**`up build`**
+### `up build`
 
 构建生产环境项目。
 
@@ -54,9 +54,9 @@ utx up dev --webpack
 | `--webpack` | 启用 webpack 兼容模式 |
 | `--tracing`、`--no-tracing` | 显示或隐藏编译进度；默认取配置文件中的 `tracing`，未设置时开启 |
 
-**`up dev`**
+### `up dev`
 
-启动 HMR 开发服务器（端口 3000）。
+启动带 HMR 的开发服务器。CLI 优先使用端口 3000，并在终端输出实际访问地址。
 
 | 选项 | 描述 |
 |------|------|
@@ -64,6 +64,32 @@ utx up dev --webpack
 | `-r, --root <path>` | 设置根路径 |
 | `--webpack` | 启用 webpack 兼容模式 |
 | `--tracing`、`--no-tracing` | 显示或隐藏编译进度；默认取配置文件中的 `tracing`，未设置时开启 |
+| `--no-history-api-fallback` | 关闭客户端路由默认回退到 `index.html` 的行为 |
+
+从 1.5.32 起，浏览器刷新 `/home/settings` 等客户端路由时，开发服务器会返回输出目录的 `index.html`。现有文件和配置的 API 代理优先处理，缺失的 `/logo.svg` 等资源仍返回对应错误。直接调用 `serve()` 的框架可以在第四个参数中设置 `historyApiFallback: true` 来开启回退。[SPA 路由回退说明](https://github.com/utooland/utoo/blob/utoopack-v1.6.9/packages/pack-cli/README.md#development-mode)
+
+### `up analyze`
+
+从 1.6.0 起，原生包分析器可以查看每个客户端或服务端入口包含的模块，以及引入这些模块的导入链。在项目目录运行以下命令，即可在浏览器中查看模块体积矩形树图和导入链。
+
+```bash filename="Terminal" copy
+utx up analyze
+```
+
+本地报告服务默认使用端口 4000。用 `--port 4100` 可以指定端口，用 `--output` 可以在报告写完后直接退出。报告默认保存在项目的 `.utoo/analyze` 目录中。分析命令也支持 `--project`、`--root`、`--webpack` 和 `--no-tracing`。[分析命令选项](https://github.com/utooland/utoo/blob/utoopack-v1.6.9/packages/pack-cli/src/commands/analyze.ts)
+
+分析器支持浏览器、Node 和服务端应用入口。1.6.9 暂不支持库入口。`--output-dir` 应设在应用的客户端和服务端产物目录之外。
+
+### `up analyze export`
+
+将已有报告导出为 JSON Lines，无需重新构建。以下命令先把报告保存到 `reports/bundle`，再导出客户端入口供 CI 处理。
+
+```bash filename="Terminal" copy
+utx up analyze --output --output-dir reports/bundle
+utx up analyze export --report reports/bundle --environment client > client-bundle.jsonl
+```
+
+`--report` 中的相对路径以当前工作目录为基准。省略 `--environment` 会导出客户端和服务端入口，也可以用 `--entry` 按入口名称或报告中的 ID（如 `/entry-0`）筛选。[JSON Lines 导出选项](https://github.com/utooland/utoo/blob/utoopack-v1.6.9/packages/pack-cli/src/commands/analyzeExport.ts)
 
 ## 配置
 
@@ -75,7 +101,13 @@ CLI 按以下顺序查找配置文件：
 
 详见 [@utoo/pack 配置](/zh/docs/utoopack/config)。
 
-`processEnv`、`watch`、`dev`、`buildId`、`tracing`、`packPath`、`projectPath`、`rootPath` 等运行时字段同样从该文件读取；`--project` 和 `--root` 优先于 `projectPath` 和 `rootPath`。
+同一文件也可以配置运行时字段 `processEnv`、`watch`、`dev`、`buildId`、`tracing`、`packPath`、`projectPath` 和 `rootPath`。`--project` 和 `--root` 中的相对路径以当前工作目录为基准，`--project` 还决定 CLI 在哪个目录查找配置文件。配置文件中的 `projectPath` 和 `rootPath` 相对于配置文件所在目录解析。显式传入的命令行参数会覆盖对应配置字段。[路径解析实现](https://github.com/utooland/utoo/blob/utoopack-v1.6.9/packages/pack-cli/src/utils/common.ts#L94-L122)
+
+例如，应用位于 monorepo 的 `apps/web` 时，在仓库根目录执行以下命令即可读取应用配置，并允许从整个工作区解析依赖。
+
+```bash filename="Terminal" copy
+utx up dev --project apps/web --root .
+```
 
 构建前 CLI 会补齐几个默认值：未显式设置时 `persistentCaching` 默认开启；生产构建（`mode` 不是 `development` 且 `dev` 不为 `true`）下，`optimization.concatenateModules`、`optimization.removeUnusedExports` 和 `optimization.removeUnusedImports` 默认为 `true`。
 

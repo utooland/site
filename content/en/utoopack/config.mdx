@@ -73,7 +73,8 @@ Use `utoopack.json` when your config is fully JSON-serializable. Use `utoopack.c
 | `define` | Build-time constant replacement |
 | `provider` | Auto-provide modules, similar to Webpack `ProvidePlugin` |
 | `externals` | Keep dependencies out of the bundle |
-| `module` | Custom module rules and loaders |
+| `additionalRoots` | Named directories that linked packages can resolve into |
+| `module` | Custom loaders and browser module references |
 | `styles` | CSS Modules, Less, Sass, PostCSS, Emotion, styled-components, styled-jsx |
 | `images` | Asset inlining behavior |
 | `react` | JSX runtime and React transform options |
@@ -185,6 +186,8 @@ Use `publicPath: "runtime"` to read the runtime prefix from `globalThis.publicPa
 
 In production, client JS and CSS chunks default to short content-hashed names using Turbopack's 13-character hash, while development builds keep readable names. Explicit `output.filename`, `output.chunkFilename`, and `output.cssFilename` templates take precedence; use `"filename": "[name].js"` when consumers need stable entry filenames.
 
+Since 1.5.35, changing a library’s runtime name or export path changes its `[contenthash]` entry filename. Deploy the new manifest together with its assets and retain the previous hashed files while existing pages still reference them. [Library entry hashing](https://github.com/utooland/utoo/pull/3429)
+
 ### define
 
 Build-time variable replacement.
@@ -229,6 +232,30 @@ Exclude dependencies from the bundle.
 ```
 
 Externals support simple string globals, `script`, `commonjs`, `esm`, `global`, and `promise` forms, plus more advanced subpath configuration.
+
+Since 1.5.34, Pack matches an external against the original request, including `virtual:` specifiers, before applying aliases. For a Node target, `"externals": { "virtual:request/h5": "commonjs fc" }` leaves a runtime `require("fc")` in the bundle. The host application supplies `fc`. [Virtual requests](https://github.com/utooland/utoo/pull/3428)
+
+### additionalRoots
+
+When a symlink points outside the main filesystem root, register the external directory in `additionalRoots` (since 1.6.7). For example, an app can import a sibling design system through a package-manager link and receive updates during development.
+
+```json filename="utoopack.json"
+{
+  "additionalRoots": {
+    "designSystem": {
+      "path": "../design-system"
+    },
+    "globalLinks": {
+      "path": "/opt/npm/lib/node_modules",
+      "ignoreIfMissing": true
+    }
+  }
+}
+```
+
+Relative paths start at `projectPath`. Each directory must be separate from the main root and the other additional roots. For a global package link, include the directory holding the intermediate symlink as well as its external target. Set `ignoreIfMissing` on roots that are optional at startup. [PR #3470](https://github.com/utooland/utoo/pull/3470)
+
+To use a common ancestor as the main root, set `UTOO_ROOT_PATH`. It takes precedence over an explicit `rootPath` and resolves relative to the working directory. The project directory still determines where Pack looks up framework plugins.
 
 ### resolve
 
@@ -389,6 +416,34 @@ Define loader-based module rules. Rule objects can include `loaders`, `condition
 }
 ```
 
+#### module.references
+
+Framework adapters can supply browser implementations for exact source files with `module.references` (since 1.6.0). Pack replaces the matched resource before running its loaders or following its original imports. Node-target builds use the original file. [PR #3449](https://github.com/utooland/utoo/pull/3449)
+
+```json filename="utoopack.json"
+{
+  "module": {
+    "references": [{
+      "resource": "src/greeting.ts",
+      "references": [{
+        "id": "greeting",
+        "factory": { "module": "./browser-runtime.js", "export": "createGreeting" },
+        "data": { "text": "Hello" }
+      }],
+      "exports": [{ "name": "default", "reference": "greeting" }]
+    }]
+  }
+}
+```
+
+```js filename="src/browser-runtime.js"
+export function createGreeting({ text }) {
+  return () => text;
+}
+```
+
+The `resource` must be an existing file within the project, addressed by its canonical path. A browser import of the default export of `src/greeting.ts` receives the function created by `createGreeting`. The factory module resolves from the resource directory. `data` is JSON embedded in the browser bundle. Multiple exports can share the same reference ID.
+
 ### styles
 
 Configure built-in style processing.
@@ -428,6 +483,32 @@ Configure built-in style processing.
 Use `styles.cssModules.localIdentName` to customize the CSS Modules class-name template. Use `styles.less.loader` to select a custom Less loader; `implementation` selects the Less implementation, and additional fields are forwarded to the loader.
 
 Inline `styles.postcss` plugins run after plugins from a discovered `postcss.config.*` file in the same PostCSS pass.
+
+#### Tailwind CSS 4
+
+Install the official loader, apply it to CSS files, and import the stylesheet from your application entry.
+
+```bash
+npm install --save-dev tailwindcss@4 @tailwindcss/turbopack@4
+```
+
+```json filename="utoopack.json"
+{
+  "module": {
+    "rules": { "*.css": { "loaders": ["@tailwindcss/turbopack"] } }
+  }
+}
+```
+
+```css filename="src/main.css"
+@import "tailwindcss";
+
+@theme {
+  --color-ocean: #123456;
+}
+```
+
+An element with `className="text-ocean"` uses the theme color. Run `up dev` to see edits to the CSS or new utility classes in JSX, and `up build` to emit the production stylesheet.
 
 #### styles.postcss.implementation
 
@@ -569,7 +650,13 @@ React transform options.
 | `removeUnusedExports` | `boolean` | Remove unused exports; defaults off in development and on in production |
 | `removeUnusedImports` | `boolean` | Remove unused imports; defaults off in development and on in production |
 | `nestedAsyncChunking` | `boolean` | Enable nested async chunks |
-| `wasmAsAsset` | `boolean` | Inline WASM into the bundle; defaults off and emits static assets instead |
+| `wasmAsAsset` | `boolean` | Emit an imported WebAssembly file as a static asset and export its URL. Defaults to `false`, which uses the engine’s normal WASM module handling. |
+
+#### Browser JavaScript chunk size (under review)
+
+[PR #3478](https://github.com/utooland/utoo/pull/3478) introduces `optimization.splitChunks.js.maxChunkSize` after 1.6.9. In builds containing that change, set it to `400000`, for example, to ask the production browser bundler to split oversized JavaScript chunks. The default is `0` (disabled).
+
+The limit uses estimated module bytes. Turbopack raises a positive limit to at least three times `minChunkSize` and caps `maxMergeChunkSize` at the effective limit. Splitting can add requests, and a single indivisible module can exceed the target.
 
 #### optimization.sharedRuntime
 
@@ -709,7 +796,7 @@ Configure the development server, HMR, on-demand compilation, browser console fo
 | `lazyDynamicImports` | `boolean` | `false` | Compile client `import()` targets when the browser first requests them; development only |
 | `browserToTerminal` | `boolean \| "error" \| "warn"` | `false` | Forward browser console output to the development terminal |
 | `host` | `string` | `"localhost"` | Host to bind |
-| `port` | `number` | `3000` | Preferred port; an available port is selected if it is in use |
+| `port` | `number` | `3000` | Preferred port for embedded servers. The fourth argument to `serve()` takes precedence. The 1.6.9 CLI requests port 3000. |
 | `https` | `boolean` | `false` | Enable HTTPS; a self-signed certificate may be generated |
 | `proxy` | `object[]` | No proxy rules | HTTP proxy rules |
 
@@ -810,7 +897,7 @@ For a single entry, use the shorthand `"entry": "./src/server.ts"`. The `clientP
 | `persistentCaching` | `boolean` | Enable persistent build cache; enabled by default |
 | `cacheDirectory` | `string` | Persistent cache, lock, and trace directory; defaults to `.turbopack`, relative to `projectPath` |
 | `turbopackMemoryEviction` | `boolean \| auto \| full` | Persistent-cache memory eviction; defaults to `auto`; `false` disables it and `true` is equivalent to `full` |
-| `turbopackGc` | `boolean` | Collect unreachable tasks during persistent-cache snapshots; defaults to `false` |
+| `turbopackGc` | `boolean` | Collect unreachable tasks during persistent-cache snapshots. Enabled by default with persistent caching since 1.6.7. |
 | `swcPlugins` | `[string, any][]` | Custom SWC plugins and their options |
 | `pluginRuntimeStrategy` | `workerThreads \| childProcesses` | Run loaders / plugins in worker threads or child processes |
 | `experimental` | `object` | Compatibility entry for `reactCompiler` and `swcPlugins` |
@@ -828,9 +915,11 @@ For a single entry, use the shorthand `"entry": "./src/server.ts"`. The `clientP
 }
 ```
 
-`turbopackGc` defaults to `false` and does not read the `TURBO_ENGINE_GC` environment variable. Garbage collection runs during persistent-cache snapshots, so setting `persistentCaching: false` prevents it from running in the normal build and development workflow.
+Since 1.6.7, persistent-cache snapshots collect unreachable tasks by default. Set `turbopackGc: false` to opt out. This setting applies when the build writes a persistent cache. [PR #3471](https://github.com/utooland/utoo/pull/3471)
 
 In development with read/write persistent caching, setting `turbopackMemoryEviction: false` disables garbage collection even if `turbopackGc: true`; the backend emits a warning. Enable persistent caching and use `turbopackMemoryEviction: "auto"` or `"full"` when enabling garbage collection.
+
+Since 1.6.9, if a file referenced by the persistent cache is missing at startup, Pack discards that version of the cache and performs a cold build. A subsequent build can reuse the rebuilt cache. A CLI warning that explains this recovery is under review in [PR #3477](https://github.com/utooland/utoo/pull/3477).
 
 ### Config-file runtime fields
 
@@ -905,7 +994,26 @@ export default defineConfig({
   </Tabs.Tab>
 </Tabs>
 
-`build(options, projectPath?, rootPath?)` and `serve(options, projectPath?, rootPath?, serverOptions?)` accept either `BundleOptions`, which is the `config` object plus runtime fields such as `processEnv`, `watch`, `dev`, `buildId`, `tracing`, and `packPath`, or a `WebpackConfig` in compatibility mode. When `rootPath` is omitted it is discovered from the project path. `serverOptions` for `serve()` supports `port`, `hostname`, `https`, `logServerInfo`, `selfSignedCertificate`, and an `onReady` callback that fires once the first build is written and the server is listening.
+`build(options, projectPath?, rootPath?)` and `serve(options, projectPath?, rootPath?, serverOptions?)` accept either `BundleOptions` (the `config` object plus runtime fields) or a `WebpackConfig` in compatibility mode. When both `UTOO_ROOT_PATH` and `rootPath` are omitted, Pack discovers the root from the project directory.
+
+#### analyze()
+
+`analyze()` writes a static report for browser or server application entries and returns the report directory. Analysis uses production settings. Keep the report directory separate from the application output. [Analyzer CLI and JSON Lines export](/en/docs/utoopack/cli#up-analyze)
+
+```js
+import { analyze } from "@utoo/pack";
+
+const { outputPath } = await analyze({
+  config: { entry: [{ name: "app", import: "./src/index.ts" }] },
+});
+console.log(outputPath);
+```
+
+#### serve() callbacks
+
+A framework that generates HTML or a manifest can pass `onClientBuild({ clientPaths, isRebuild })` in the fourth argument to `serve()` (since 1.5.36). Pack awaits it after writing client assets, enabled stats and built-in HTML, including rebuilds with no browser connected. The first successful build sets `isRebuild` to `false`. `onReady` runs once when the server is listening. [Callback timing](https://github.com/utooland/utoo/pull/3432)
+
+Pass `{ port: 3000, historyApiFallback: true }` as the fourth argument to serve `index.html` for SPA navigation. An integration that owns the server lifecycle can pass `{ port: 3000, returnHandle: true, handleSignals: false }` to receive a handle with `writeAllEntrypointsToDisk()` and `close()`. Call those methods outside `onClientBuild`, since the output writer waits for that callback to finish. The default return value is `void`.
 
 <Callout type="info">
   For the full configuration schema, see [config_schema.json](https://github.com/utooland/utoo/blob/next/packages/pack/config_schema.json).

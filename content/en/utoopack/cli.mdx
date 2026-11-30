@@ -43,7 +43,7 @@ utx up dev --webpack
 
 ## Commands
 
-**`up build`**
+### `up build`
 
 Build the project for production.
 
@@ -54,9 +54,9 @@ Build the project for production.
 | `--webpack` | Enable webpack compatibility mode |
 | `--tracing`, `--no-tracing` | Show or hide compilation progress; defaults to `tracing` from the config file, otherwise on |
 
-**`up dev`**
+### `up dev`
 
-Start the development server with HMR on port 3000.
+Start the development server with HMR. It tries port 3000 and prints the address it serves.
 
 | Option | Description |
 |--------|-------------|
@@ -64,6 +64,32 @@ Start the development server with HMR on port 3000.
 | `-r, --root <path>` | Set the root path |
 | `--webpack` | Enable webpack compatibility mode |
 | `--tracing`, `--no-tracing` | Show or hide compilation progress; defaults to `tracing` from the config file, otherwise on |
+| `--no-history-api-fallback` | Disable the default fallback to `index.html` for client-side routes |
+
+Since 1.5.32, refreshing a client-side route such as `/home/settings` serves the output directory’s `index.html`. Existing files and configured API proxies take precedence. A missing asset such as `/logo.svg` still returns its normal error. Integrations calling `serve()` directly can opt in with `historyApiFallback: true` in its fourth argument. [SPA fallback behavior](https://github.com/utooland/utoo/blob/utoopack-v1.6.9/packages/pack-cli/README.md#development-mode)
+
+### `up analyze`
+
+Since 1.6.0, the native bundle analyzer shows which modules contribute to each client or server entry and which imports bring them into the bundle. Run it in the project directory to inspect the treemap and import chains in a browser.
+
+```bash filename="Terminal" copy
+utx up analyze
+```
+
+The local report server defaults to port 4000. Use `--port 4100` to select another port or `--output` to write the report and exit. Reports default to `.utoo/analyze` inside the project. `--project`, `--root`, `--webpack`, and `--no-tracing` also apply to analysis. [Analyzer options](https://github.com/utooland/utoo/blob/utoopack-v1.6.9/packages/pack-cli/src/commands/analyze.ts)
+
+The analyzer accepts application entries, including Node and server entries. Library entries are unsupported in 1.6.9. Keep `--output-dir` outside the application’s client and server output directories.
+
+### `up analyze export`
+
+Export a saved report as JSON Lines without rebuilding. For example, save a report to `reports/bundle` and export its client entries for processing in CI.
+
+```bash filename="Terminal" copy
+utx up analyze --output --output-dir reports/bundle
+utx up analyze export --report reports/bundle --environment client > client-bundle.jsonl
+```
+
+`--report` resolves from the current working directory. Omit `--environment` to include client and server entries, or add `--entry` with an entry name or report ID such as `/entry-0`. [JSON Lines export options](https://github.com/utooland/utoo/blob/utoopack-v1.6.9/packages/pack-cli/src/commands/analyzeExport.ts)
 
 ## Configuration
 
@@ -75,7 +101,13 @@ The CLI looks for configuration files in the following order:
 
 See [@utoo/pack Configuration](/en/docs/utoopack/config) for full configuration options.
 
-Runtime fields such as `processEnv`, `watch`, `dev`, `buildId`, `tracing`, `packPath`, `projectPath`, and `rootPath` are read from the same file; `--project` and `--root` take precedence over `projectPath` and `rootPath`.
+The same file accepts the runtime fields `processEnv`, `watch`, `dev`, `buildId`, `tracing`, `packPath`, `projectPath`, and `rootPath`. The CLI resolves relative `--project` and `--root` paths from the current working directory. `--project` also selects the directory where the CLI searches for its config. Relative `projectPath` and `rootPath` in the config resolve from that file’s directory. Each explicit flag overrides its corresponding config field. [Path resolution](https://github.com/utooland/utoo/blob/utoopack-v1.6.9/packages/pack-cli/src/utils/common.ts#L94-L122)
+
+For a monorepo with an app in `apps/web`, run the following command at the repository root to load the app’s config and allow resolution across the workspace.
+
+```bash filename="Terminal" copy
+utx up dev --project apps/web --root .
+```
 
 Before building, the CLI fills in a few defaults: `persistentCaching` is enabled unless set explicitly, and for production builds (`mode` is not `development` and `dev` is not `true`) `optimization.concatenateModules`, `optimization.removeUnusedExports`, and `optimization.removeUnusedImports` default to `true`.
 

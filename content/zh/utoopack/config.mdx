@@ -73,7 +73,8 @@ export default defineConfig({
 | `define` | 构建时常量替换 |
 | `provider` | 自动注入模块，类似 Webpack `ProvidePlugin` |
 | `externals` | 将依赖排除出 bundle |
-| `module` | 自定义模块规则和 loader |
+| `additionalRoots` | 允许链接包访问的额外根目录 |
+| `module` | 自定义 loader 和浏览器模块引用 |
 | `styles` | CSS Modules、Less、Sass、PostCSS、Emotion、styled-components、styled-jsx |
 | `images` | 图片内联行为 |
 | `react` | JSX runtime 和 React transform 相关配置 |
@@ -185,6 +186,8 @@ export default defineConfig({
 
 生产环境下，客户端 JS 和 CSS chunk 默认使用 Turbopack 的 13 位内容哈希短文件名，开发环境保留可读文件名。显式设置的 `output.filename`、`output.chunkFilename` 和 `output.cssFilename` 模板优先；需要稳定入口文件名时可使用 `"filename": "[name].js"`。
 
+从 1.5.35 起，更改库在运行时暴露的名称或导出路径，也会改变使用 `[contenthash]` 的入口文件名。部署时应同时发布新清单和对应资源，并在已有页面仍引用旧文件期间保留旧资源。[库入口哈希](https://github.com/utooland/utoo/pull/3429)
+
 ### define
 
 构建时变量替换。
@@ -229,6 +232,30 @@ export default defineConfig({
 ```
 
 `externals` 支持简单字符串全局变量，也支持 `script`、`commonjs`、`esm`、`global`、`promise` 形式以及更复杂的子路径配置。
+
+从 1.5.34 起，Pack 会在应用别名前用原始模块请求匹配 `externals`，也支持精确匹配 `virtual:` 请求。例如，在 Node 目标下配置 `"externals": { "virtual:request/h5": "commonjs fc" }`，产物中会保留 `require("fc")`，由宿主应用提供 `fc`。[虚拟请求匹配](https://github.com/utooland/utoo/pull/3428)
+
+### additionalRoots
+
+从 1.6.7 起，符号链接指向主文件系统根目录之外时，可以在 `additionalRoots` 中登记目标目录。例如，应用通过包管理器链接到同级的设计系统后，开发服务器也能跟踪其中的修改。
+
+```json filename="utoopack.json"
+{
+  "additionalRoots": {
+    "designSystem": {
+      "path": "../design-system"
+    },
+    "globalLinks": {
+      "path": "/opt/npm/lib/node_modules",
+      "ignoreIfMissing": true
+    }
+  }
+}
+```
+
+相对路径从 `projectPath` 解析。各个额外根目录需与主根目录以及彼此分开，不能互相包含。通过全局目录链接包时，需要覆盖中间符号链接所在的目录和最终的外部目标目录。启动时允许缺失的目录可以设置 `ignoreIfMissing`。[PR #3470](https://github.com/utooland/utoo/pull/3470)
+
+如果项目和链接依赖具有共同的上级目录，可以用 `UTOO_ROOT_PATH` 指定它作为主根目录。这个环境变量优先于显式 `rootPath`，其中的相对路径从当前工作目录解析。框架插件仍从项目目录查找。
 
 ### resolve
 
@@ -389,6 +416,34 @@ import "foo/bar"
 }
 ```
 
+#### module.references
+
+从 1.6.0 起，框架适配器可以用 `module.references` 为指定的源文件提供浏览器实现。Pack 会在运行该文件的 loader 和遍历原有依赖之前替换它。Node 目标继续使用原文件。[PR #3449](https://github.com/utooland/utoo/pull/3449)
+
+```json filename="utoopack.json"
+{
+  "module": {
+    "references": [{
+      "resource": "src/greeting.ts",
+      "references": [{
+        "id": "greeting",
+        "factory": { "module": "./browser-runtime.js", "export": "createGreeting" },
+        "data": { "text": "Hello" }
+      }],
+      "exports": [{ "name": "default", "reference": "greeting" }]
+    }]
+  }
+}
+```
+
+```js filename="src/browser-runtime.js"
+export function createGreeting({ text }) {
+  return () => text;
+}
+```
+
+`resource` 必须指向项目内的现有文件，并使用不经过符号链接的真实路径。在浏览器中导入 `src/greeting.ts` 的默认导出，即可得到 `createGreeting` 创建的函数。工厂模块从被替换文件的目录解析，`data` 是会写入浏览器产物的 JSON。多个导出可以共用同一个引用 ID。
+
 ### styles
 
 配置内置样式处理能力。
@@ -428,6 +483,32 @@ import "foo/bar"
 `styles.cssModules.localIdentName` 用于自定义 CSS Modules 类名模板。`styles.less.loader` 用于指定自定义 Less loader；`implementation` 指定实际使用的 Less 实现，其他字段会继续传给 loader。
 
 `styles.postcss` 中的插件会在发现的 `postcss.config.*` 插件之后、同一轮 PostCSS 处理中执行。
+
+#### Tailwind CSS 4
+
+安装官方 loader，用模块规则处理 CSS 文件，再从应用入口导入样式表。
+
+```bash
+npm install --save-dev tailwindcss@4 @tailwindcss/turbopack@4
+```
+
+```json filename="utoopack.json"
+{
+  "module": {
+    "rules": { "*.css": { "loaders": ["@tailwindcss/turbopack"] } }
+  }
+}
+```
+
+```css filename="src/main.css"
+@import "tailwindcss";
+
+@theme {
+  --color-ocean: #123456;
+}
+```
+
+给元素添加 `className="text-ocean"` 即可使用主题色。运行 `up dev` 可以看到修改 CSS 或在 JSX 中新增工具类后的效果，运行 `up build` 会生成生产样式。
 
 #### styles.postcss.implementation
 
@@ -569,7 +650,13 @@ React transform 相关配置。
 | `removeUnusedExports` | `boolean` | 移除未使用导出；开发环境默认关闭，生产环境默认开启 |
 | `removeUnusedImports` | `boolean` | 移除未使用导入；开发环境默认关闭，生产环境默认开启 |
 | `nestedAsyncChunking` | `boolean` | 启用嵌套异步 chunk |
-| `wasmAsAsset` | `boolean` | 将 WASM 内联到 bundle；默认关闭并作为静态资源输出 |
+| `wasmAsAsset` | `boolean` | 将导入的 WebAssembly 文件作为静态资源输出，并向 JS 导出其 URL。默认值 `false` 使用引擎的常规 WASM 模块处理方式。 |
+
+#### 浏览器 JavaScript 分包上限（评审中）
+
+1.6.9 之后的 [PR #3478](https://github.com/utooland/utoo/pull/3478) 新增了 `optimization.splitChunks.js.maxChunkSize`。使用包含该改动的版本时，可将它设为 `400000`，让生产浏览器构建拆分过大的 JS chunk。默认值 `0` 表示关闭。
+
+这个上限按模块字节数估算。正值至少会提升到 `minChunkSize` 的三倍，`maxMergeChunkSize` 也会限制在生效的上限以内。拆分可能增加请求数，单个不可拆分的模块也可能大于目标值。
 
 #### optimization.sharedRuntime
 
@@ -709,7 +796,7 @@ Utoopack 的内置列表参考 Next.js 维护，但以 [`DEFAULT_OPTIMIZE_PACKAG
 | `lazyDynamicImports` | `boolean` | `false` | 浏览器首次请求时才编译客户端 `import()` 目标；仅开发模式生效 |
 | `browserToTerminal` | `boolean \| "error" \| "warn"` | `false` | 将浏览器 console 输出转发到开发终端 |
 | `host` | `string` | `"localhost"` | 开发服务器监听地址 |
-| `port` | `number` | `3000` | 优先使用的端口；占用时选择可用端口 |
+| `port` | `number` | `3000` | 嵌入开发服务器时的首选端口。`serve()` 第四个参数中的端口优先。1.6.9 的 CLI 会先尝试 3000。 |
 | `https` | `boolean` | `false` | 使用 HTTPS，可自动生成自签名证书 |
 | `proxy` | `object[]` | 无代理规则 | HTTP 代理规则 |
 
@@ -810,7 +897,7 @@ Utoopack 的内置列表参考 Next.js 维护，但以 [`DEFAULT_OPTIMIZE_PACKAG
 | `persistentCaching` | `boolean` | 启用持久化构建缓存，默认开启 |
 | `cacheDirectory` | `string` | 持久缓存、锁文件和 trace 的目录，默认 `.turbopack`；相对路径基于项目路径解析，也支持绝对路径 |
 | `turbopackMemoryEviction` | `boolean \| auto \| full` | 持久缓存的内存回收模式，默认 `auto`；`false` 关闭，`true` 等价于 `full` |
-| `turbopackGc` | `boolean` | 在持久缓存快照阶段回收不再可达的 turbo-tasks 任务；默认 `false` |
+| `turbopackGc` | `boolean` | 在持久缓存快照阶段回收不可达任务。从 1.6.7 起，启用持久缓存时默认开启。 |
 | `swcPlugins` | `[string, any][]` | 自定义 SWC 插件及其选项 |
 | `pluginRuntimeStrategy` | `workerThreads \| childProcesses` | loader / plugin 使用 worker thread 或子进程运行 |
 | `experimental` | `object` | `reactCompiler` 和 `swcPlugins` 的兼容配置入口 |
@@ -828,9 +915,11 @@ Utoopack 的内置列表参考 Next.js 维护，但以 [`DEFAULT_OPTIMIZE_PACKAG
 }
 ```
 
-`turbopackGc` 默认 `false`，不读取 `TURBO_ENGINE_GC` 环境变量。垃圾回收在持久缓存快照阶段执行，因此设置 `persistentCaching: false` 后，常规构建和开发流程不会触发垃圾回收。
+从 1.6.7 起，写入持久缓存快照时默认回收不可达任务。要关闭回收，可设置 `turbopackGc: false`。[PR #3471](https://github.com/utooland/utoo/pull/3471)
 
 开发模式使用可读写持久缓存时，若设置 `turbopackMemoryEviction: false`，即使 `turbopackGc: true`，后端也会发出警告并强制关闭垃圾回收。开启垃圾回收时，建议同时开启持久缓存，并将 `turbopackMemoryEviction` 设为 `"auto"` 或 `"full"`。
+
+从 1.6.9 起，若启动时发现持久缓存引用的文件缺失，Pack 会丢弃该版本的缓存并重新执行一次冷构建。后续构建可以复用重建的缓存。解释这次恢复原因的 CLI 提示正在 [PR #3477](https://github.com/utooland/utoo/pull/3477) 中评审。
 
 ### 配置文件运行时字段
 
@@ -905,7 +994,26 @@ export default defineConfig({
   </Tabs.Tab>
 </Tabs>
 
-`build(options, projectPath?, rootPath?)` 和 `serve(options, projectPath?, rootPath?, serverOptions?)` 接收 `BundleOptions`（即 `config` 对象加上 `processEnv`、`watch`、`dev`、`buildId`、`tracing`、`packPath` 等运行时字段），或者兼容模式下的 `WebpackConfig`。不传 `rootPath` 时会从项目路径自动向上查找。`serve()` 的 `serverOptions` 支持 `port`、`hostname`、`https`、`logServerInfo`、`selfSignedCertificate`，以及在首次构建写出、服务开始监听后触发的 `onReady` 回调。
+`build(options, projectPath?, rootPath?)` 和 `serve(options, projectPath?, rootPath?, serverOptions?)` 接收 `BundleOptions`（`config` 加上运行时字段），或兼容模式下的 `WebpackConfig`。当 `UTOO_ROOT_PATH` 和 `rootPath` 均未设置时，Pack 从项目目录开始查找根目录。
+
+#### analyze()
+
+`analyze()` 为浏览器或服务端应用入口生成静态报告，并返回报告目录。分析采用生产构建配置，报告目录应与应用产物目录分开。[Analyzer 命令和 JSON Lines 导出](/zh/docs/utoopack/cli#up-analyze)
+
+```js
+import { analyze } from "@utoo/pack";
+
+const { outputPath } = await analyze({
+  config: { entry: [{ name: "app", import: "./src/index.ts" }] },
+});
+console.log(outputPath);
+```
+
+#### serve() 回调
+
+从 1.5.36 起，生成 HTML 或资源清单的框架可以在 `serve()` 第四个参数中传入 `onClientBuild({ clientPaths, isRebuild })`。Pack 写出客户端资源、已启用的 stats 和内置 HTML 后，会等待这个回调执行完成。没有浏览器连接时重新构建也会触发回调。首次成功构建的 `isRebuild` 为 `false`。`onReady` 在服务开始监听后触发一次。[回调执行时机](https://github.com/utooland/utoo/pull/3432)
+
+嵌入开发服务器时，在第四个参数中传入 `{ port: 3000, historyApiFallback: true }` 可以让 SPA 页面导航返回 `index.html`。如果框架自行管理服务生命周期，可传入 `{ port: 3000, returnHandle: true, handleSignals: false }` 获取句柄，调用 `writeAllEntrypointsToDisk()` 或 `close()`。这两个方法应在 `onClientBuild` 外部调用，因为写入队列会等待回调结束。默认返回值为 `void`。
 
 <Callout type="info">
   完整配置 schema 见 [config_schema.json](https://github.com/utooland/utoo/blob/next/packages/pack/config_schema.json)。
