@@ -636,6 +636,7 @@ React transform options.
 | `noMangling` | `boolean` | Disable local-name minifier mangling and production export-name mangling |
 | `compress` | `boolean \| object` | Control compression; object options include `passes`, `sequences`, `keepClassnames`, and `keepFnames` |
 | `minify` | `boolean` | Minify output code |
+| `minifyBeforeChunking` | `boolean` | Minify JavaScript modules before grouping them in production browser builds. Enabled by default when minifying in builds that include #3478. |
 | `extractComments` | `boolean` | Extract legal comments to `[file].LICENSE.txt` when minifying library output |
 | `treeShaking` | `boolean` | Remove unused code |
 | `inferModuleSideEffects` | `boolean` | Infer side-effect-free modules from source when package metadata does not declare `sideEffects`; defaults to `true` |
@@ -652,11 +653,20 @@ React transform options.
 | `nestedAsyncChunking` | `boolean` | Enable nested async chunks |
 | `wasmAsAsset` | `boolean` | Emit an imported WebAssembly file as a static asset and export its URL. Defaults to `false`, which uses the engine’s normal WASM module handling. |
 
-#### Browser JavaScript chunk size (under review)
+#### Production browser JavaScript chunks
 
-[PR #3478](https://github.com/utooland/utoo/pull/3478) introduces `optimization.splitChunks.js.maxChunkSize` after 1.6.9. In builds containing that change, set it to `400000`, for example, to ask the production browser bundler to split oversized JavaScript chunks. The default is `0` (disabled).
+With the chunking changes merged after 1.6.9, production browser builds minify each JavaScript module by default, then group the modules into chunks targeting **400,000 bytes** of estimated minified code. The defaults for `optimization.splitChunks.js` depend on when minification runs. [Implementation](https://github.com/utooland/utoo/pull/3478)
 
-The limit uses estimated module bytes. Turbopack raises a positive limit to at least three times `minChunkSize` and caps `maxMergeChunkSize` at the effective limit. Splitting can add requests, and a single indivisible module can exceed the target.
+| Sizing mode | `minChunkSize` | `maxMergeChunkSize` | `maxChunkSize` |
+| --- | ---: | ---: | ---: |
+| Measure minified modules (default) | 20,000 | 80,000 | 400,000 |
+| Measure before minification (`minifyBeforeChunking: false` or `minify: false`) | 50,000 | 200,000 | 1,000,000 |
+
+Explicit byte limits use the selected sizing mode. Turbopack raises a positive maximum to at least three times `minChunkSize` and caps the merge threshold at that maximum. A single indivisible module can exceed the target.
+
+Set `maxChunkSize: 0` to disable the size limit. To keep the 1.6.9 defaults, also set `optimization.minifyBeforeChunking: false` so Pack groups modules first and minifies each finished chunk.
+
+Per-module minification can produce indexed source maps. Tools that read the maps directly should also read mappings from `sections`.
 
 #### optimization.sharedRuntime
 
@@ -919,7 +929,7 @@ Since 1.6.7, persistent-cache snapshots collect unreachable tasks by default. Se
 
 In development with read/write persistent caching, setting `turbopackMemoryEviction: false` disables garbage collection even if `turbopackGc: true`; the backend emits a warning. Enable persistent caching and use `turbopackMemoryEviction: "auto"` or `"full"` when enabling garbage collection.
 
-Since 1.6.9, if a file referenced by the persistent cache is missing at startup, Pack discards that version of the cache and performs a cold build. A subsequent build can reuse the rebuilt cache. A CLI warning that explains this recovery is under review in [PR #3477](https://github.com/utooland/utoo/pull/3477).
+Since 1.6.9, if a file referenced by the persistent cache is missing at startup, Pack discards that version of the cache and performs a cold build. With the CLI change merged after 1.6.9, `up build` and `up dev` print the reason to stderr once when the cache is replaced. The next start can reuse the rebuilt cache. [CLI warning](https://github.com/utooland/utoo/pull/3477)
 
 ### Config-file runtime fields
 
